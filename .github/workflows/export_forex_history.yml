@@ -1,0 +1,85 @@
+name: Export Major Forex Historical Candles
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Days of M1 history per forex pair to export
+        required: true
+        default: '365'
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        instrument: [EUR_USD, GBP_USD, USD_JPY, USD_CHF, USD_CAD, AUD_USD, NZD_USD]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests
+      - name: Export forex historical bid ask data
+        env:
+          OANDA_API_TOKEN: ${{ secrets.OANDA_API_TOKEN }}
+          OANDA_ENV: ${{ secrets.OANDA_ENV }}
+          DAYS: ${{ inputs.days }}
+          INSTRUMENT: ${{ matrix.instrument }}
+        run: |
+          python - <<'PY'
+          import csv, datetime as dt, os, time, requests
+          days = int(os.environ["DAYS"])
+          instrument = os.environ["INSTRUMENT"]
+          filename = instrument.lower() + "_m1_bidask_history.csv"
+          if not 1 <= days <= 730:
+              raise ValueError("Days must be between 1 and 730")
+          end = dt.datetime.now(dt.timezone.utc).replace(second=0, microsecond=0)
+          start = end - dt.timedelta(days=days)
+          base = "https://api-fxtrade.oanda.com" if os.getenv("OANDA_ENV") == "live" else "https://api-fxpractice.oanda.com"
+          # Match the environment convention of the existing exporter.
+          if os.getenv("OANDA_ENV", "practice") not in ("", "practice"):
+              base = "https://api-fxtrade.oanda.com"
+          session = requests.Session()
+          session.headers.update({"Authorization": "Bearer " + os.environ["OANDA_API_TOKEN"]})
+          fields = ["timestamp_utc"] + [s+"_"+k for s in ("bid","ask") for k in ("o","h","l","c")]
+          rows = {}
+          while start < end:
+              nxt = min(start + dt.timedelta(days=2), end)
+              for attempt in range(5):
+                  try:
+                      response = session.get(base+"/v3/instruments/"+instrument+"/candles", params={"from": start.isoformat(), "to": nxt.isoformat(), "granularity":"M1", "price":"BA"}, timeout=60)
+                      if response.status_code in (429,500,502,503,504):
+                          time.sleep(2**attempt)
+                          continue
+                      response.raise_for_status()
+                      break
+                  except (requests.Timeout, requests.ConnectionError):
+                      if attempt == 4:
+                          raise
+                      time.sleep(2**attempt)
+              else:
+                  raise RuntimeError("OANDA download failed after retries")
+              for c in response.json().get("candles", []):
+                  if c.get("complete") and "bid" in c and "ask" in c:
+                      t = c["time"]
+                      rows[t] = {"timestamp_utc":t, **{s+"_"+k:float(c[s][k]) for s in ("bid","ask") for k in ("o","h","l","c")}}
+              start = nxt
+          if not rows:
+              raise RuntimeError(f"No completed {instrument} candles returned")
+          with open(filename,"w",newline="") as f:
+              w = csv.DictWriter(f,fieldnames=fields)
+              w.writeheader()
+              for t in sorted(rows):
+                  w.writerow(rows[t])
+          print(f"Exported {len(rows)} complete {instrument} M1 bid/ask candles over {days} days.")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.instrument }}-m1-bidask-history
+          path: "*_m1_bidask_history.csv"
+          if-no-files-found: error
+          retention-days: 90
