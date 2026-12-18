@@ -147,3 +147,4 @@
 {"time": "2026-12-17T23:37:15.868586+00:00", "decision": "HOLD", "reason": "Outside NY entry session", "context": {"price": 3688.635, "bias": "BEAR", "h1_change_4bars": -13.38, "reference_high": 3719.33, "reference_low": 3653.015}}
 {"time": "2026-12-18T02:43:51.505557+00:00", "decision": "HOLD", "reason": "Outside NY entry session", "context": {"price": 3677.615, "bias": "NEUTRAL", "h1_change_4bars": 0.395, "reference_high": 3719.33, "reference_low": 3661.09}}
 {"time": "2026-12-18T08:49:59.480954+00:00", "decision": "HOLD", "reason": "Outside NY entry session", "context": {"price": 3666.95, "bias": "BEAR", "h1_change_4bars": -8.485, "reference_high": 3719.33, "reference_low": 3661.09}}
+{"time": "2026-12-18T15:31:06.015658+00:00", "context": {"price": 3634.815, "bias": "BEAR", "h1_change_4bars": -21.07, "reference_high": 3719.33, "reference_low": 3627.755}, "decision": "HOLD", "reason": "No confirmed liquidity sweep", "spread": 0.13}
